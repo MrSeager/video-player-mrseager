@@ -1,9 +1,12 @@
 "use client";
 //Components
-import { useRef, useState } from "react";
-import YouTube, { YouTubePlayer } from "react-youtube";
+import { useRef, useState, useEffect } from "react";
+import { YouTubePlayer } from "react-youtube";
+import PlayerSection from "./PlayerSection";
+import BtnsOneSection from "./BtnsOneSection";
 //Icons
-import { IoMdPlay, IoMdPause, IoMdSquare, IoMdVolumeHigh, IoMdVolumeOff, IoMdFastforward, IoMdResize } from "react-icons/io";
+import { IoMdPlay, IoMdPause, IoMdSquare, IoMdVolumeHigh, IoMdVolumeOff, IoMdFastforward, IoMdVolumeMute, IoMdVolumeLow } from "react-icons/io";
+import { CgArrowsExpandLeft } from "react-icons/cg";
 
 type VideoPlayerProps = {
     videoId: string;
@@ -12,8 +15,12 @@ type VideoPlayerProps = {
 export default function MainComponent({ videoId }: VideoPlayerProps) {
     const playerRef = useRef<YouTubePlayer | null>(null);
     const [isPlaying, setIsPlaying] = useState<boolean>(false);
+    //Volume
     const [isMuted, setIsMuted] = useState<boolean>(false);
     const [volume, setVolume] = useState<number>(50);
+    //Progress bar
+    const [currentTime, setCurrentTime] = useState<number>(0);
+    const [duration, setDuration] = useState<number>(0);
 
     const togglePlay = () => {
         const player = playerRef.current;
@@ -54,17 +61,18 @@ export default function MainComponent({ videoId }: VideoPlayerProps) {
         setIsPlaying(false);
     };
 
+    //Volume
     const toggleMute = () => {
         const player = playerRef.current;
         if (!player) return;
 
         if (player.isMuted()) {
             player.unMute();
+            setIsMuted(false);
         } else {
             player.mute();
+            setIsMuted(true);
         }
-
-        setIsMuted(player.isMuted());
     };
 
     const changeVolume = (value: number) => {
@@ -75,6 +83,7 @@ export default function MainComponent({ videoId }: VideoPlayerProps) {
         setVolume(value);
     };
 
+    //Fullscreen
     const toggleFullscreen = () => {
         const container = document.getElementById("video-container");
 
@@ -85,78 +94,111 @@ export default function MainComponent({ videoId }: VideoPlayerProps) {
         }
     };
 
+    //Progress bar
+    useEffect(() => {
+        const interval = setInterval(() => {
+            const player = playerRef.current;
+
+            if (!player) return;
+
+            setCurrentTime(player.getCurrentTime());
+            setDuration(player.getDuration());
+        }, 500);
+
+        return () => clearInterval(interval);
+    }, []);
+
+    const seekVideo = (time: number) => {
+        const player = playerRef.current;
+        if (!player) return;
+
+        player.seekTo(time, true);
+        setCurrentTime(time);
+    };
+
+    const formatTime = (seconds: number) => {
+        const minutes = Math.floor(seconds / 60);
+        const remainingSeconds = Math.floor(seconds % 60);
+
+        return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
+    };
+
     return(
         <main className="w-full px-70">
             <div id="video-container" className="mx-auto rounded-lg overflow-hidden w-full max-w-[120rem] shadow-xl dark:shadow-amber-500/50">
-                <YouTube
+                <PlayerSection 
                     videoId={videoId}
-                    className="w-full aspect-16/9"
-                    iframeClassName="w-full h-full"
-                    opts={{
-                        width: "100%",
-                        height: "100%",
-                        playerVars: {
-                            controls: 0,
-                            rel: 0,
-                            fs: 0,
-                        },
-                    }}
-                    onReady={(event) => {
-                        playerRef.current = event.target;
-                    }}
-                    onPlay={() => setIsPlaying(true)}
-                    onPause={() => setIsPlaying(false)}
-                    onEnd={() => setIsPlaying(false)}
+                    playerRef={playerRef}
+                    setIsMuted={setIsMuted}
+                    setIsPlaying={setIsPlaying}
                 />
 
-                <div className="flex items-center justify-between gap-4 bg-gray-100 px-4 py-5 dark:bg-gray-800">
-                    <div className="flex items-center gap-3">
-                        <button 
-                            onClick={skipBackward} 
-                            title="Back 10 seconds"
-                            className="cursor-pointer gap-0 duration-300 hover:drop-shadow-[0px_0px_5px_#fe9a00] hover:text-amber-500"
-                        >
-                            <IoMdFastforward size={25} className="rotate-180 -mx-1.5 duration-300" />
-                        </button>
-                        
-                        <button
-                            type="button"
-                            onClick={togglePlay}
-                            title={isPlaying ? 'Pause' : 'Play'}
-                            className="cursor-pointer duration-300 aspect-1/1 p-1 hover:drop-shadow-[0px_0px_5px_#fe9a00] hover:text-amber-500"
-                        >
-                            {isPlaying ? 
-                                <IoMdPause size={25} className="duration-300" /> : 
-                                <IoMdPlay size={25} className="duration-300" />
-                            }
-                        </button>
-                        
-                        <button 
-                            onClick={skipForward} 
-                            title="Forward 10 seconds"
-                            className="cursor-pointer gap-0 duration-300 hover:drop-shadow-[0px_0px_5px_#fe9a00] hover:text-amber-500"
-                        >
-                            <IoMdFastforward size={25} className="-mx-1.5 duration-300" />
-                        </button>
+                <div className="flex items-center justify-between gap-4 bg-gray-100 px-4 py-4 dark:bg-gray-800">
+                    <BtnsOneSection 
+                        skipBackward={skipBackward}
+                        togglePlay={togglePlay}
+                        isPlaying={isPlaying}
+                        skipForward={skipForward}
+                        stopVideo={stopVideo}
+                    />
 
-                        <button 
-                            onClick={stopVideo} 
-                            title="Stop"
-                            className="cursor-pointer gap-0 duration-300 hover:drop-shadow-[0px_0px_5px_#fe9a00] hover:text-amber-500"
-                        >
-                            <IoMdSquare size={25} className="duration-300" />
-                        </button>
+                    <div className="w-full flex items-center gap-3 px-4">
+                        <input
+                            type="range"
+                            min="0"
+                            max={duration || 0}
+                            step="0.1"
+                            value={currentTime}
+                            aria-label="Video progress"
+                            onChange={(e) => seekVideo(Number(e.target.value))}
+                            style={{
+                                background: `linear-gradient(
+                                    to right,
+                                    #f59e0b ${duration ? (currentTime / duration) * 100 : 0}%,
+                                    #f9fafb ${duration ? (currentTime / duration) * 100 : 0}%
+                                )`
+                            }}
+                            className="
+                                w-full h-2
+                                appearance-none
+                                rounded-full
+                                cursor-pointer
+                                overflow-hidden
+
+                                [&::-webkit-slider-thumb]:appearance-none
+                                [&::-webkit-slider-thumb]:w-2
+                                [&::-webkit-slider-thumb]:h-2
+                                [&::-webkit-slider-thumb]:rounded-r-full
+                                [&::-webkit-slider-thumb]:bg-amber-500
+
+                                [&::-moz-range-thumb]:w-2
+                                [&::-moz-range-thumb]:h-2
+                                [&::-moz-range-thumb]:rounded-full
+                                [&::-moz-range-thumb]:bg-amber-500
+                                [&::-moz-range-thumb]:border-0
+                            "
+                        />
+                        <h1 className="text-sm text-gray-300 flex text-nowrap">
+                            {formatTime(currentTime)} / {formatTime(duration)}
+                        </h1>
+
                     </div>
+
                     <div className="flex items-center gap-3">
                         <button
                             type="button"
                             onClick={toggleMute}
                             className="cursor-pointer gap-0 duration-300 hover:drop-shadow-[0px_0px_5px_#fe9a00] hover:text-amber-500"
                         >
-                            {isMuted && volume > 0 ? (
-                                <IoMdVolumeHigh size={25} />
-                            ) : (
+                            {isMuted ? (
                                 <IoMdVolumeOff size={25} />
+                            ) : (
+                                volume === 0 ?
+                                    <IoMdVolumeMute size={25} /> 
+                                : volume <= 50 ?
+                                    <IoMdVolumeLow size={25} /> 
+                                :
+                                    <IoMdVolumeHigh size={25} />
                             )}
                         </button>
                         <input
@@ -193,7 +235,7 @@ export default function MainComponent({ videoId }: VideoPlayerProps) {
                             onClick={toggleFullscreen}
                             className="cursor-pointer gap-0 duration-300 hover:drop-shadow-[0px_0px_5px_#fe9a00] hover:text-amber-500"
                         >
-                            <IoMdResize size={25} />
+                            <CgArrowsExpandLeft size={25} />
                         </button>
                     </div>
                 </div>
